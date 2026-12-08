@@ -13,8 +13,10 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 Imports:
+    jsonlite,
     readr,
-    tibble
+    tibble,
+    tools
 Suggests:
     devtools,
     roxygen2,
