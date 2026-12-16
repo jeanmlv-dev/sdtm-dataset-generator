@@ -1,6 +1,6 @@
 Package: sdtmgenerator
 Title: Metadata-Driven Clinical Trial Data Standardization and Validation
-Version: 0.1.0.9000
+Version: 1.0.0
 Authors@R:
     person("Jean", "Mendes", role = c("aut", "cre"),
            email = "jeanmlvieira@hotmail.com")
