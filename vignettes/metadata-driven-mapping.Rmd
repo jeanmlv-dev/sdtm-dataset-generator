@@ -1,0 +1,336 @@
+---
+title: "Metadata-Driven Mapping with sdtmgenerator"
+author: "Jean Mendes"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Metadata-Driven Mapping with sdtmgenerator}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(sdtmgenerator)
+```
+
+## 1. Overview
+
+The metadata-driven mapping engine separates selected source-to-target
+transformation rules from domain-specific clinical processing. It supports
+reusable, deterministic transformations of synthetic clinical data into
+SDTM-like structures for DM, AE, VS and LB.
+
+This vignette demonstrates the generic mapping API, custom specifications,
+validation, terminology and integration with domain generators. See the
+Getting Started vignette for a complete multi-domain workflow.
+
+## 2. Architecture
+
+The workflow consists of three layers:
+
+1. Metadata: CSV specifications describing source-to-target rules.
+2. Generic engine: `read_mapping()`, `validate_mapping()` and `apply_mapping()`.
+3. Domain processing: clinical derivations, subject linkage, sequencing,
+   final dataset assembly and domain validation.
+
+The generic engine is not a complete SDTM domain generator. Clinical rules
+such as study-day calculations and standardized laboratory results remain
+in dedicated domain processing functions.
+
+## 3. Inspect packaged metadata
+
+```{r packaged-metadata}
+mapping_dir <- system.file("mappings", package = "sdtmgenerator",
+                           mustWork = TRUE)
+mapping_files <- list.files(mapping_dir, pattern = "_mapping\\.csv$",
+                            full.names = TRUE)
+mappings <- lapply(mapping_files, read_mapping)
+names(mappings) <- basename(mapping_files)
+summary_table <- data.frame(
+  specification = names(mappings),
+  rules = vapply(mappings, nrow, integer(1)),
+  transformations = vapply(mappings, function(x) {
+    paste(unique(x$transformation), collapse = ", ")
+  }, character(1))
+)
+knitr::kable(summary_table)
+```
+
+```{r inspect-dm}
+knitr::kable(mappings[["dm_mapping.csv"]])
+```
+
+Each row describes one target variable. The six metadata fields are:
+
+| Field | Meaning |
+|---|---|
+| `domain` | Target domain identifier |
+| `source_variable` | Source column, when required by the operation |
+| `target_variable` | Unique target column |
+| `transformation` | Supported operation |
+| `parameter` | Constant value or dictionary name, as applicable |
+| `required` | Whether missing or blank target values are prohibited |
+
+The `required` flag is an implementation constraint, not an official CDISC
+Core designation. Source columns referenced by a rule must exist even when
+`required` is `FALSE`.
+
+## 4. Supported transformations
+
+| Operation | Behavior |
+|---|---|
+| `direct` | Copies source values |
+| `constant` | Repeats the literal parameter |
+| `study_id` | Repeats the supplied study identifier |
+| `numeric` | Converts source values to numeric |
+| `terminology_map` | Looks up source values in a named dictionary |
+
+Only these operations are supported; metadata cannot execute arbitrary R
+expressions. The packaged DM specification uses a constant parameter
+`study_id` for STUDYID. The generic engine treats this parameter literally;
+use the explicit `study_id` operation when building a standalone mapping
+that must use the supplied study identifier. Domain generators have their
+own integration logic.
+
+## 5. Build a standalone mapping example
+
+The following small synthetic example is deliberately independent of the
+full DM generator and demonstrates all five transformation types.
+
+```{r synthetic-source}
+raw <- data.frame(
+  subject_id = c("001", "002", "003"),
+  age = c("35", "48", NA_character_),
+  sex = c("Male", "Female", "Male"),
+  stringsAsFactors = FALSE
+)
+original_raw <- raw
+study_id <- "STUDY001"
+knitr::kable(raw)
+```
+
+```{r custom-metadata}
+mapping <- data.frame(
+  domain = rep("DM", 6),
+  source_variable = c(NA_character_, NA_character_, "subject_id",
+                      "age", NA_character_, "sex"),
+  target_variable = c("STUDYID", "DOMAIN", "SUBJID", "AGE", "AGEU", "SEX"),
+  transformation = c("study_id", "constant", "direct", "numeric",
+                     "constant", "terminology_map"),
+  parameter = c(NA_character_, "DM", NA_character_, NA_character_,
+                "YEARS", "sex"),
+  required = c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE),
+  stringsAsFactors = FALSE
+)
+knitr::kable(mapping)
+```
+
+### 5.1. Read an external specification
+
+A temporary CSV illustrates the external metadata workflow without
+modifying the installed package or repository files.
+
+```{r read-custom-metadata}
+custom_path <- tempfile(fileext = ".csv")
+utils::write.csv(mapping, custom_path, row.names = FALSE, na = "NA")
+mapping <- read_mapping(custom_path)
+unlink(custom_path)
+```
+
+### 5.2. Define demonstration terminology
+
+```{r terminology}
+terminology <- list(sex = c(Male = "M", Female = "F"))
+```
+
+Dictionaries are named character vectors within a named list. Keys must
+be unique and non-empty, and dictionary values must not be missing.
+Lookup is exact and case-sensitive. These demonstration dictionaries are
+not official CDISC Controlled Terminology or MedDRA dictionaries.
+
+### 5.3. Validate before execution
+
+```{r validate-custom-mapping}
+valid <- validate_mapping(mapping, raw_data = raw,
+                          terminology = terminology, study_id = study_id)
+stopifnot(isTRUE(valid))
+valid
+```
+
+Validation checks metadata structure, identifiers, transformation parameters,
+source availability, numeric conversion, terminology coverage and required
+source completeness. With no source data, validation does not perform the
+source-dependent checks. A supplied study identifier is validated; the
+execution function always requires a non-empty study identifier.
+
+### 5.4. Execute the mapping
+
+```{r apply-custom-mapping}
+mapped <- apply_mapping(raw_data = raw, mapping = mapping,
+                        study_id = study_id, terminology = terminology)
+knitr::kable(mapped)
+stopifnot(
+  identical(raw, original_raw),
+  identical(names(mapped), mapping$target_variable),
+  nrow(mapped) == nrow(raw),
+  identical(mapped$SUBJID, raw$subject_id),
+  identical(mapped$AGE, c(35, 48, NA_real_)),
+  identical(mapped$SEX, c("M", "F", "M")),
+  all(mapped$STUDYID == study_id)
+)
+```
+
+The result preserves source row order and contains the declared target
+columns in metadata order. It is a partial mapping result, not a complete
+or validated DM dataset.
+
+## 6. Customize mapping behavior
+
+```{r customize}
+custom_mapping <- mapping
+custom_mapping$parameter[custom_mapping$target_variable == "AGEU"] <- "Years"
+stopifnot(validate_mapping(custom_mapping, raw, terminology, study_id))
+custom_result <- apply_mapping(raw, custom_mapping, study_id, terminology)
+stopifnot(all(custom_result$AGEU == "Years"), all(mapped$AGEU == "YEARS"))
+knitr::kable(data.frame(original = mapped$AGEU, custom = custom_result$AGEU))
+```
+
+This intentionally changes a literal constant to demonstrate that metadata
+changes affect execution. It does not recommend changing clinical units or
+controlled terminology in a real domain specification.
+
+## 7. Fail-fast validation
+
+The examples below capture expected errors so that the vignette remains
+executable during package checks.
+
+```{r error-helper}
+show_expected_error <- function(expr, expected) {
+  message_text <- tryCatch({
+    force(expr)
+    NA_character_
+  }, error = function(e) conditionMessage(e))
+  stopifnot(!is.na(message_text), grepl(expected, message_text, fixed = TRUE))
+  message_text
+}
+```
+
+### 7.1. Duplicate target variables
+
+```{r duplicate-target}
+invalid_mapping <- rbind(mapping, mapping[1, , drop = FALSE])
+show_expected_error(validate_mapping(invalid_mapping), "Duplicate target")
+```
+
+### 7.2. Unsupported transformation
+
+```{r unsupported-transformation}
+invalid_mapping <- mapping
+invalid_mapping$transformation[1] <- "arbitrary_expression"
+show_expected_error(validate_mapping(invalid_mapping), "Unsupported mapping transformation")
+```
+
+### 7.3. Missing source column
+
+```{r missing-source}
+invalid_raw <- raw
+invalid_raw$age <- NULL
+show_expected_error(validate_mapping(mapping, invalid_raw, terminology, study_id),
+                    "Source variables not found")
+```
+
+### 7.4. Invalid numeric value
+
+```{r invalid-numeric}
+invalid_raw <- raw
+invalid_raw$age[1] <- "not numeric"
+show_expected_error(validate_mapping(mapping, invalid_raw, terminology, study_id),
+                    "Numeric conversion failed")
+```
+
+Pre-validation also rejects non-finite numeric conversions. The execution
+function alone has a narrower numeric check, so validation should precede
+execution.
+
+### 7.5. Unknown terminology value
+
+```{r unknown-terminology}
+invalid_raw <- raw
+invalid_raw$sex[1] <- "Unknown"
+show_expected_error(validate_mapping(mapping, invalid_raw, terminology, study_id),
+                    "Unmapped terminology values")
+```
+
+### 7.6. Missing required value
+
+```{r missing-required}
+invalid_raw <- raw
+invalid_raw$subject_id[1] <- NA_character_
+show_expected_error(validate_mapping(mapping, invalid_raw, terminology, study_id),
+                    "Required source contains missing values")
+```
+
+The execution engine additionally checks required target completeness.
+
+## 8. Domain generator integration
+
+The four domain generators accept an optional `mapping_path`. Omitting it
+selects the legacy workflow; providing it enables metadata-driven processing.
+The default specifications are designed to preserve legacy output equivalence.
+
+```{r domain-integration}
+raw_dm <- readr::read_csv(
+  system.file("extdata", "raw_dm.csv", package = "sdtmgenerator", mustWork = TRUE),
+  col_types = readr::cols(subject_id = readr::col_character(),
+                          site_id = readr::col_character(),
+                          .default = readr::col_guess()),
+  show_col_types = FALSE
+)
+dm_legacy <- generate_dm(raw_dm, study_id = study_id)
+dm_metadata <- generate_dm(raw_dm, study_id = study_id,
+                           mapping_path = file.path(mapping_dir, "dm_mapping.csv"))
+stopifnot(identical(dm_legacy, dm_metadata), isTRUE(validate_dm(dm_metadata)))
+knitr::kable(utils::head(dm_metadata))
+```
+
+| Domain | Generator | Additional clinical processing |
+|---|---|---|
+| DM | `generate_dm()` | Subject identifiers and reference dates |
+| AE | `generate_ae()` | Subject linkage, event chronology and sequencing |
+| VS | `generate_vs()` | Measurement standardization and study days |
+| LB | `generate_lb()` | Reference ranges, standardized results and sequencing |
+
+The unified `run_sdtm_pipeline()` API also accepts a mapping directory.
+See the Getting Started vignette for integrated structural validation and
+clinical data quality reporting.
+
+## 9. Testing and reproducibility
+
+Version-control mapping specifications alongside implementation code. Review
+changes through pull requests and test both output equivalence and intentional
+metadata-driven behavior. The repository includes core mapping tests and
+integration tests for all four domains.
+
+From the repository root, developers can run:
+
+```{r developer-checks, eval=FALSE}
+devtools::test(filter = "mapping-engine|metadata-")
+devtools::test()
+devtools::check(vignettes = TRUE)
+renv::status()
+```
+
+## 10. Scope and limitations
+
+This independent educational project uses synthetic data and selected SDTM-like
+structures. It does not establish full CDISC compliance, provide official
+clinical coding dictionaries, generate Define-XML, or produce regulatory
+submission-ready datasets. It is not intended for clinical decision-making
+or production use without appropriate validation.
+
+## 11. References
+
+- [CDISC SDTM](https://www.cdisc.org/standards/foundational/sdtm)
+- [CDISC Controlled Terminology](https://www.cdisc.org/standards/terminology)
+- [testthat](https://testthat.r-lib.org/)
+- [R Markdown](https://rmarkdown.rstudio.com/)

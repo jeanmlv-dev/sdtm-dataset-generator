@@ -1,0 +1,659 @@
+
+---
+title: "Getting Started with sdtmgenerator"
+author: "Jean Mendes"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started with sdtmgenerator}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  message = FALSE,
+  warning = FALSE,
+  fig.width = 7,
+  fig.height = 5
+)
+```
+
+# 1. Introduction
+
+The `sdtmgenerator` package provides a modular and extensible
+framework for transforming synthetic clinical trial source data
+into standardized datasets aligned with selected conventions
+of the Clinical Data Interchange Standards Consortium (CDISC)
+Study Data Tabulation Model (SDTM).
+
+The package integrates clinical statistical programming,
+clinical data engineering, and reproducible software
+development practices into a unified workflow.
+
+Its primary objective is to demonstrate how clinical trial
+data can be systematically transformed, validated, assessed,
+and exported using reusable R components.
+
+# 2. Package Capabilities
+
+The package provides the following capabilities:
+
+- Domain-specific clinical data transformation.
+- Metadata-driven variable mapping.
+- Multi-domain pipeline orchestration.
+- Structural dataset validation.
+- Cross-domain referential integrity assessment.
+- Clinical data quality assessment.
+- Standardized execution reporting.
+- Automated dataset and report export.
+- Export integrity verification.
+- Reproducible clinical data workflows.
+
+## Supported Domains
+
+| Domain | Description | Observation Level |
+|:-------|:------------|:------------------|
+| DM | Demographics | Subject |
+| AE | Adverse Events | Event |
+| VS | Vital Signs | Assessment |
+| LB | Laboratory Test Results | Assessment |
+
+The Demographics (DM) domain is required for unified pipeline
+execution. The AE, VS, and LB domains are optional.
+
+This design supports both complete multi-domain workflows
+and partial executions involving selected clinical domains.
+
+# 3. Installation
+
+## Install from GitHub
+
+The package can be installed directly from its GitHub
+repository using `remotes`.
+
+```{r installation, eval=FALSE}
+install.packages("remotes")
+
+remotes::install_github(
+  "jeanmlv-dev/sdtm-dataset-generator",
+  build_vignettes = TRUE
+)
+```
+
+Building the package vignettes requires the appropriate
+documentation dependencies and an available Pandoc installation.
+
+## Development Environment
+
+For users interested in contributing to the project,
+the repository provides reproducible dependency management
+through `renv`.
+
+Clone the repository:
+
+```{bash clone-repository, eval=FALSE}
+git clone https://github.com/jeanmlv-dev/sdtm-dataset-generator.git
+
+cd sdtm-dataset-generator
+```
+
+Restore the development environment:
+
+```{r restore-environment, eval=FALSE}
+renv::restore()
+```
+
+Load the package directly from the source directory:
+
+```{r development-loading, eval=FALSE}
+devtools::load_all()
+```
+
+# 4. Loading the Package
+
+Load the installed package:
+
+```{r load-package}
+library(sdtmgenerator)
+```
+
+Inspect the installed package version:
+
+```{r package-version}
+packageVersion("sdtmgenerator")
+```
+
+The package exposes a public application programming interface
+(API) for clinical data generation, metadata mapping,
+validation, pipeline execution, and result export.
+
+```{r public-api}
+sort(getNamespaceExports("sdtmgenerator"))
+```
+
+# 5. Synthetic Clinical Data
+
+The package includes synthetic clinical trial datasets
+for educational and demonstration purposes.
+
+These datasets represent simplified clinical source data
+for the supported SDTM domains.
+
+No confidential clinical trial data, real patient records,
+or proprietary employer datasets are included.
+
+## Locate the Example Data
+
+The example datasets are distributed with the package
+and can be accessed using `system.file()`.
+
+```{r locate-example-data}
+data_dir <- system.file(
+  "extdata",
+  package = "sdtmgenerator",
+  mustWork = TRUE
+)
+
+list.files(
+  data_dir,
+  pattern = "^raw_.*\\.csv$"
+)
+```
+
+Using `system.file()` allows the examples to run independently
+of the original repository location.
+
+## Define a Reusable Data Reader
+
+Clinical identifiers should be preserved as character
+variables to avoid unintended numeric conversion or
+loss of leading zeros.
+
+```{r define-data-reader}
+read_raw_data <- function(filename) {
+  path <- system.file(
+    "extdata",
+    filename,
+    package = "sdtmgenerator",
+    mustWork = TRUE
+  )
+
+  readr::read_csv(
+    path,
+    col_types = readr::cols(
+      subject_id = readr::col_character(),
+      site_id = readr::col_character(),
+      .default = readr::col_guess()
+    ),
+    show_col_types = FALSE
+  )
+}
+```
+
+## Load the Clinical Source Data
+
+```{r load-clinical-data}
+raw_dm <- read_raw_data("raw_dm.csv")
+raw_ae <- read_raw_data("raw_ae.csv")
+raw_vs <- read_raw_data("raw_vs.csv")
+raw_lb <- read_raw_data("raw_lb.csv")
+```
+
+Inspect the dimensions of the source datasets:
+
+```{r source-data-summary}
+raw_datasets <- list(
+  DM = raw_dm,
+  AE = raw_ae,
+  VS = raw_vs,
+  LB = raw_lb
+)
+
+source_summary <- data.frame(
+  Domain = names(raw_datasets),
+  Records = vapply(
+    raw_datasets,
+    nrow,
+    integer(1)
+  ),
+  Variables = vapply(
+    raw_datasets,
+    ncol,
+    integer(1)
+  ),
+  row.names = NULL
+)
+
+knitr::kable(
+  source_summary,
+  caption = "Synthetic clinical source datasets."
+)
+```
+
+Inspect the first records of the Demographics source dataset:
+
+```{r inspect-raw-dm}
+head(raw_dm)
+```
+
+# 6. Execute the First SDTM Pipeline
+
+The `run_sdtm_pipeline()` function provides a unified
+entry point for clinical data standardization.
+
+The function coordinates domain-specific generation,
+structural validation, clinical data quality assessment,
+and execution reporting.
+
+## Locate the Mapping Specifications
+
+The package includes external mapping specifications
+for the supported clinical domains.
+
+```{r locate-mappings}
+mapping_dir <- system.file(
+  "mappings",
+  package = "sdtmgenerator",
+  mustWork = TRUE
+)
+
+list.files(
+  mapping_dir,
+  pattern = "\\.csv$"
+)
+```
+
+These mapping specifications support configurable
+metadata-driven clinical data transformations.
+
+## Execute the Multi-Domain Pipeline
+
+```{r execute-pipeline}
+result <- run_sdtm_pipeline(
+  raw_dm = raw_dm,
+  raw_ae = raw_ae,
+  raw_vs = raw_vs,
+  raw_lb = raw_lb,
+  study_id = "STUDY001",
+  mapping_dir = mapping_dir,
+  strict = FALSE,
+  run_quality_checks = TRUE,
+  verbose = FALSE
+)
+```
+
+In this introductory example, non-strict execution is used
+to allow inspection of the generated assessment reports.
+
+Non-strict execution does not imply that all reported
+clinical data quality findings have been resolved.
+
+## Inspect the Pipeline Status
+
+```{r inspect-pipeline-status}
+result$status
+```
+
+Inspect the available components of the pipeline result:
+
+```{r inspect-result-components}
+names(result)
+```
+
+The pipeline returns a structured result containing
+generated datasets, validation reports, quality assessment
+results, domain summaries, and execution information.
+
+# 7. Explore the Generated SDTM Datasets
+
+The generated datasets are available through the
+`datasets` component of the pipeline result.
+
+```{r available-domains}
+names(result$datasets)
+```
+
+## Demographics
+
+```{r inspect-dm}
+head(result$datasets$DM)
+```
+
+The DM domain contains subject-level demographic
+and study-related information.
+
+## Adverse Events
+
+```{r inspect-ae}
+head(result$datasets$AE)
+```
+
+The AE domain contains standardized adverse event
+information associated with study subjects.
+
+## Vital Signs
+
+```{r inspect-vs}
+head(result$datasets$VS)
+```
+
+The VS domain contains standardized vital signs
+assessment records.
+
+## Laboratory Test Results
+
+```{r inspect-lb}
+head(result$datasets$LB)
+```
+
+The LB domain contains standardized laboratory
+assessment records.
+
+## Generated Dataset Summary
+
+```{r generated-dataset-summary}
+generated_datasets <- result$datasets[
+  vapply(
+    result$datasets,
+    is.data.frame,
+    logical(1)
+  )
+]
+
+dataset_summary <- data.frame(
+  Domain = names(generated_datasets),
+  Records = vapply(
+    generated_datasets,
+    nrow,
+    integer(1)
+  ),
+  Variables = vapply(
+    generated_datasets,
+    ncol,
+    integer(1)
+  ),
+  row.names = NULL
+)
+
+knitr::kable(
+  dataset_summary,
+  caption = "Generated SDTM-like datasets."
+)
+```
+
+## Record Count Reconciliation
+
+Record count reconciliation provides an initial
+assessment of whether source records were preserved
+during the transformation process.
+
+```{r record-reconciliation}
+reconciliation <- data.frame(
+  Domain = names(raw_datasets),
+  Source_Records = vapply(
+    raw_datasets,
+    nrow,
+    integer(1)
+  ),
+  Output_Records = vapply(
+    generated_datasets[names(raw_datasets)],
+    nrow,
+    integer(1)
+  ),
+  row.names = NULL
+)
+
+reconciliation$Status <- ifelse(
+  reconciliation$Source_Records ==
+    reconciliation$Output_Records,
+  "PASS",
+  "FAIL"
+)
+
+knitr::kable(
+  reconciliation,
+  caption = "Source-to-output record count reconciliation."
+)
+```
+
+Record count preservation is an important integrity check
+for this workflow, but it does not independently establish
+clinical correctness or regulatory compliance.
+
+# 8. Structural Validation
+
+Structural validation evaluates selected dataset
+requirements and cross-domain consistency rules.
+
+The validation framework includes checks related to:
+
+- Required variables.
+- Dataset structure.
+- Study identifier consistency.
+- Domain identifier consistency.
+- Subject identifier integrity.
+- Cross-domain subject relationships.
+
+Inspect the structural validation report:
+
+```{r structural-validation-report}
+knitr::kable(
+  head(result$validation_report),
+  caption = "Structural validation report preview."
+)
+```
+
+The complete validation report is available through:
+
+```{r full-validation-report, eval=FALSE}
+result$validation_report
+```
+
+# 9. Clinical Data Quality Assessment
+
+Structural validity does not necessarily imply
+that clinical data are complete, consistent,
+or clinically plausible.
+
+The clinical data quality engine provides an additional
+assessment layer for identifying selected domain-specific
+and cross-domain data quality findings.
+
+Inspect the clinical data quality report:
+
+```{r clinical-quality-report}
+knitr::kable(
+  head(result$quality_report),
+  caption = "Clinical data quality report preview."
+)
+```
+
+The complete assessment report is available through:
+
+```{r full-quality-report, eval=FALSE}
+result$quality_report
+```
+
+Quality findings should be reviewed in the context of
+study-specific requirements, clinical definitions,
+and applicable data collection conventions.
+
+# 10. Execution Reporting
+
+The unified pipeline provides standardized reporting
+components that support transparency and traceability.
+
+## Domain Summary
+
+```{r domain-summary}
+knitr::kable(
+  result$domain_summary,
+  caption = "Domain-level execution summary."
+)
+```
+
+## Execution Summary
+
+```{r execution-summary}
+result$execution_summary
+```
+
+These reporting components provide information about
+the execution and its generated clinical datasets.
+
+# 11. Execute a Partial Pipeline
+
+The unified pipeline also supports workflows in which
+only selected clinical domains are available.
+
+For example, a Demographics-only execution can be
+performed without providing AE, VS, or LB source data.
+
+```{r dm-only-pipeline}
+dm_result <- run_sdtm_pipeline(
+  raw_dm = raw_dm,
+  study_id = "STUDY001",
+  mapping_dir = mapping_dir,
+  strict = FALSE,
+  run_quality_checks = TRUE,
+  verbose = FALSE
+)
+```
+
+Inspect the execution status:
+
+```{r dm-only-status}
+dm_result$status
+```
+
+Inspect the domain summary:
+
+```{r dm-only-summary}
+knitr::kable(
+  dm_result$domain_summary,
+  caption = "Demographics-only execution summary."
+)
+```
+
+This capability supports incremental clinical data
+standardization when dependent domains are unavailable
+or intentionally excluded from the execution.
+
+# 12. Export Pipeline Results
+
+The `export_sdtm_results()` function supports the
+export of generated datasets, validation reports,
+clinical quality reports, execution summaries,
+and export metadata.
+
+For interactive use, pipeline results can be exported
+to a user-defined output directory.
+
+```{r export-results, eval=FALSE}
+export_result <- export_sdtm_results(
+  result = result,
+  output_dir = "outputs",
+  export_datasets = TRUE,
+  export_reports = TRUE,
+  export_manifest = TRUE,
+  verify_integrity = TRUE,
+  verbose = TRUE
+)
+```
+
+Inspect the export summary:
+
+```{r inspect-export-summary, eval=FALSE}
+export_result$export_summary
+```
+
+Inspect the generated file inventory:
+
+```{r inspect-export-files, eval=FALSE}
+export_result$files
+```
+
+Inspect the manifest location:
+
+```{r inspect-manifest, eval=FALSE}
+export_result$manifest_path
+```
+
+The export example is not executed during vignette
+construction to avoid writing persistent files
+to the user's environment.
+
+The pipeline status should be reviewed before exporting.
+By default, the export function rejects results that
+do not have a successful execution status.
+
+# 13. Recommended Clinical Data Workflow
+
+A typical workflow using `sdtmgenerator` consists
+of the following stages:
+
+1. Load clinical source data.
+2. Preserve and validate clinical identifiers.
+3. Configure metadata mapping specifications.
+4. Generate standardized domain datasets.
+5. Perform structural validation.
+6. Assess clinical data quality.
+7. Review execution and assessment reports.
+8. Export eligible pipeline results.
+9. Perform downstream clinical data analysis.
+
+Separating these responsibilities supports modularity,
+maintainability, reproducibility, and traceability.
+
+# 14. Further Documentation
+
+Additional package vignettes are intended to provide
+more detailed guidance on:
+
+- Metadata-driven clinical data mapping.
+- Multi-domain pipeline orchestration.
+- Structural validation and clinical data quality.
+- Automated reporting and result export.
+
+The GitHub repository also contains technical
+documentation describing the implementation
+and architecture of the framework.
+
+Visit the project repository:
+
+<https://github.com/jeanmlv-dev/sdtm-dataset-generator>
+
+# 15. Scope and Limitations
+
+The `sdtmgenerator` package is an independent
+educational and professional portfolio project.
+
+The implementation demonstrates selected SDTM
+mapping conventions, structural validation rules,
+and clinical data quality assessment practices.
+
+It does not establish:
+
+- Full CDISC SDTM compliance.
+- Regulatory submission readiness.
+- Formal validation against an official CDISC
+  conformance rule set.
+- Clinical validation for production use.
+- Replacement of study-specific statistical
+  programming and data management procedures.
+
+All included clinical datasets are synthetic.
+
+# 16. Conclusion
+
+The `sdtmgenerator` package demonstrates an integrated
+approach to clinical data standardization using R.
+
+By combining metadata-driven transformations,
+multi-domain execution, structural validation,
+clinical data quality assessment, and automated
+reporting, the framework provides a reproducible
+foundation for exploring clinical statistical
+programming and clinical data engineering workflows.

@@ -1,4 +1,3 @@
-
 # VS Domain — Mapping Specification
 
 ## Overview
@@ -90,6 +89,25 @@ Study day zero is not used.
 - Results must be finite numeric measurements.
 - Duplicate source assessments are rejected.
 - VSSEQ must be unique within each USUBJID.
+
+## Generator interface and metadata behavior
+
+`generate_vs(raw_data, dm, mapping_path = NULL)` returns a tibble with the 15 listed variables. Input must be a non-empty data frame. DM is validated before linkage. Subject/site identifiers, visit and unit are trimmed; test codes are trimmed and uppercased. Results and visit numbers must be finite, non-missing numeric values. Assessment dates are required. Duplicate source assessments are identified by `USUBJID + VISITNUM + VSTESTCD + VSDTC`.
+
+Metadata mode requires one study and exactly these VS targets: `STUDYID`, `DOMAIN`, `VSTESTCD`, `VSTEST`, `VISIT`, `VISITNUM`, `VSORRES`, `VSORRESU`, `VSDTC`. The `vs_test` dictionary supplies test names. Mapped study/domain identifiers, test code, original result, unit, date and visit number must remain consistent with derivation inputs. `USUBJID`, `VSSEQ`, `VSSTRESC`, `VSSTRESN`, `VSSTRESU`, and `VSSTDY` remain programmatic. VSSTRESC uses ten significant digits; VSSTRESN retains the numeric standardized result. Missing reference dates yield missing study days.
+
+Final ordering is USUBJID, VSDTC, VISITNUM, VSTESTCD. VSSEQ starts at one within each USUBJID. The generator checks record preservation and uniqueness of `STUDYID + USUBJID + VSSEQ`.
+
+
+## Integration and execution
+
+The generator supports legacy mapping (`mapping_path = NULL`) and metadata-driven mapping using the corresponding CSV under `inst/mappings/`. The mapping engine reads, validates and applies declarative rules; domain-specific derivations remain in the generator.
+
+For package-installed resources, use `system.file("mappings", "vs_mapping.csv", package = "sdtmgenerator", mustWork = TRUE)`. When reading source CSVs, explicitly preserve identifier columns as character to avoid losing leading zeros. For LB, `lab_id` must also be character; for AE, preserve `event_id` as character for deterministic ordering.
+
+The unified pipeline performs structural validation and, when enabled and eligible, clinical quality assessment. Export is a separate operation; the dataset is written to `outputs/<study_id>/<run_id>/datasets/vs.csv` when dataset export is enabled. Reports are written under `reports/` when available and enabled.
+
+See [Metadata-Driven Mapping Engine](metadata-mapping-engine.md), [Multi-Domain Pipeline](multi-domain-pipeline.md), [Clinical Data Quality](clinical-data-quality.md), and [Automated Reporting](automated-reporting.md).
 
 ## Limitations
 

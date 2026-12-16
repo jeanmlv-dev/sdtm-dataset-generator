@@ -3,10 +3,14 @@
 [![R](https://img.shields.io/badge/R-4.5%2B-276DC3?logo=r&logoColor=white)](https://www.r-project.org/)
 [![CDISC](https://img.shields.io/badge/CDISC-SDTM-blue)](https://www.cdisc.org/standards/foundational/sdtm)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.md)
-[![Version](https://img.shields.io/badge/version-0.1.0-green)](DESCRIPTION)
+[![Version](https://img.shields.io/badge/version-0.1.0.9000-green)](DESCRIPTION)
 [![R-CMD-check](https://github.com/jeanmlv-dev/sdtm-dataset-generator/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/jeanmlv-dev/sdtm-dataset-generator/actions/workflows/R-CMD-check.yaml)
 
-A modular R framework for transforming synthetic clinical trial data into SDTM-like datasets through metadata-driven mapping, cross-domain validation, clinical data quality assessment, and reproducible result export.
+**Metadata-driven clinical data standardization, validation, and reporting in R.**
+
+A modular R package (`sdtmgenerator`) for transforming synthetic clinical trial data into SDTM-like datasets through metadata-driven mapping, cross-domain validation, clinical data quality assessment, and traceable result export.
+
+[Getting Started](#getting-started) · [Architecture](#project-architecture) · [Package Vignettes](#package-vignettes) · [Technical Documentation](#technical-documentation) · [Scope and Limitations](#scope-and-limitations)
 
 ## Overview
 
@@ -25,7 +29,7 @@ The framework supports four domains and provides a unified workflow from raw dat
 - Automated CSV export and JSON execution manifests.
 - Run isolation, export locking, staged publication, and MD5 integrity verification.
 - Automated unit, integration, and end-to-end tests with GitHub Actions CI.
-- Roxygen2 documentation and reproducible dependency management with `renv`.
+- Roxygen2 API documentation, executable R Markdown vignettes, and reproducible dependency management with `renv`.
 
 ## Project Architecture
 
@@ -79,6 +83,7 @@ See [Metadata-Driven Mapping Engine](docs/metadata-mapping-engine.md).
 - R 4.5 or later
 - Git
 - Compatible Rtools installation on Windows, if required
+- Pandoc for building the package vignettes
 
 ### 1. Clone the repository
 
@@ -93,7 +98,7 @@ From an R session in the repository root:
 
 ```r
 renv::restore()
-devtools::load_all()
+devtools::load_all(export_all = FALSE)
 ```
 
 ### 3. Load synthetic clinical data
@@ -190,6 +195,31 @@ dm_legacy <- run_dm_pipeline(
 )
 ```
 
+## Package Vignettes
+
+Three executable tutorials complement the technical reference documentation.
+
+| Tutorial | Description |
+| --- | --- |
+| [Getting Started](vignettes/getting-started.Rmd) | Load synthetic data, execute the unified pipeline, and inspect datasets and reports |
+| [Metadata-Driven Mapping](vignettes/metadata-driven-mapping.Rmd) | Explore mapping specifications, transformations, terminology, and domain integration |
+| [Clinical Data Quality](vignettes/clinical-data-quality.Rmd) | Distinguish structural validation from clinical quality assessment and interpret rule-level findings |
+
+To build and install the package with its vignettes from the repository root (after restoring dependencies and making Pandoc available):
+
+```r
+devtools::install(build_vignettes = TRUE)
+```
+
+In a fresh R session using the installed package:
+
+```r
+browseVignettes("sdtmgenerator")
+vignette("getting-started", package = "sdtmgenerator")
+vignette("metadata-driven-mapping", package = "sdtmgenerator")
+vignette("clinical-data-quality", package = "sdtmgenerator")
+```
+
 ## Validation and Clinical Data Quality
 
 | Layer | Responsibility |
@@ -248,7 +278,7 @@ devtools::check()
 
 These are recorded local development results from separate runs, not live CI metrics. The GitHub Actions badge reflects the workflow status on GitHub.
 
-Test coverage includes domain generation, metadata mapping, structural validation, clinical quality rules, optional domains, unified execution, and result export. R CMD check evaluates package installation, dependencies, documentation, examples, and tests.
+Test coverage includes domain generation, metadata mapping, structural validation, clinical quality rules, optional domains, unified execution, and result export. R CMD check evaluates package installation, dependencies, documentation, examples, tests, and vignette rebuilding.
 
 ## Technology Stack
 
@@ -261,6 +291,7 @@ Test coverage includes domain generation, metadata mapping, structural validatio
 | JSON metadata | jsonlite |
 | Automated testing | testthat |
 | Documentation | Roxygen2, Markdown, Mermaid |
+| Executable tutorials | R Markdown, knitr, Pandoc |
 | Package development | devtools |
 | Dependency management | renv |
 | Continuous integration | GitHub Actions, R CMD check |
@@ -288,6 +319,7 @@ sdtm-dataset-generator/
 ├── man/                        # Generated R documentation
 ├── scripts/                    # Demonstration scripts
 ├── tests/testthat/             # Automated tests and fixtures
+├── vignettes/                   # Executable package tutorials
 ├── renv/
 ├── DESCRIPTION
 ├── NAMESPACE
@@ -340,10 +372,21 @@ Generated outputs are intended to be recreated locally rather than committed. Ma
 - [x] JSON run manifest and file integrity verification
 - [x] Integration and end-to-end testing
 - [x] Technical documentation
-- [ ] Expanded controlled terminology integration
-- [ ] Expanded SDTM metadata and conformance validation
-- [ ] SAS XPT dataset export
-- [ ] Package vignettes
+- [x] Package vignettes
+
+### Phase 4 — Professional Documentation and Release
+
+- [x] Executable tutorials for pipeline usage, mapping, and clinical data quality
+- [ ] Final documentation and release validation
+- [ ] Version 1.0.0 release
+
+### Future Enhancements — Beyond v1.0.0
+
+- Expanded controlled terminology integration
+- Expanded SDTM metadata and conformance validation
+- SAS XPT dataset export
+
+Future enhancements are outside the scope of the initial stable release.
 
 ## Scope and Limitations
 

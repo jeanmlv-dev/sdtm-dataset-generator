@@ -1,45 +1,90 @@
+# ============================================================
 # R session files
+# ============================================================
+
 .RData
 .Rhistory
-.Ruserdata
-.Rproj.user/
-
-# Generated pipeline outputs
-outputs/
-
-# R package build artifacts
-*.tar.gz
-*.Rcheck/
-
-# Local renv library
-renv/library/
-renv/staging/
-
-# R session files
-.Rhistory
-.RData
 .Ruserdata
 .Rapp.history
 
-# RStudio
-.Rproj.user/
+# ============================================================
+# RStudio and IDE configuration
+# ============================================================
 
-# renv local libraries
+.Rproj.user/
+.vscode/
+.idea/
+
+# ============================================================
+# renv local environment
+# ============================================================
+
 renv/library/
 renv/staging/
 renv/local/
 renv/cellar/
 
-# Package build artifacts
+# ============================================================
+# R package build artifacts
+# ============================================================
+
 *.tar.gz
 *.Rcheck/
 
-# Generated pipeline outputs
+# ============================================================
+# Generated clinical pipeline outputs
+# ============================================================
+
 outputs/
 
+# ============================================================
+# Generated documentation website
+# ============================================================
+
+website/
+
+# ============================================================
+# Generated vignette artifacts
+# ============================================================
+
+/doc/
+/Meta/
+/vignettes/*.html
+/vignettes/*.pdf
+/vignettes/*_files/
+
+# ============================================================
+# Code coverage artifacts
+# ============================================================
+
+coverage/
+coverage.xml
+coverage.json
+covr-report.html
+
+# ============================================================
+# Local environment and credentials
+# ============================================================
+
+.Renviron
+.env
+.env.*
+!.env.example
+
+# ============================================================
 # Operating system files
+# ============================================================
+
 .DS_Store
 Thumbs.db
 
-# IDE configuration
-.vscode/
+# ============================================================
+# Temporary files
+# ============================================================
+
+*.tmp
+*.bak
+*.swp
+
+# Automatically generated vignette scripts
+/vignettes/getting-started.R
