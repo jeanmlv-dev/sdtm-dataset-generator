@@ -1,8 +1,8 @@
-sdtmgenerator 1.0.0
+# sdtmgenerator 1.0.0
 First major release of the SDTM Dataset Generator, an R package for
 reproducible transformation, validation, and reporting of synthetic
 clinical trial data using selected CDISC SDTM conventions.
-Domain generation and validation
+## Domain generation and validation
 - Introduces four SDTM-like domains: Demographics (DM), Adverse Events
   (AE), Vital Signs (VS), and Laboratory Test Results (LB).
 - Provides dedicated generation, validation, and domain-level pipeline
@@ -12,7 +12,7 @@ Domain generation and validation
   domain-specific structural and consistency checks.
 - Includes demonstration terminology dictionaries, vital signs unit
   standardization, and laboratory reference-range indicators.
-Metadata-driven mapping
+## Metadata-driven mapping
 - Introduces the reusable read_mapping(), validate_mapping(), and
   apply_mapping() functions for external CSV-based mapping specifications.
 - Supports five explicit transformations: direct, constant,
@@ -25,7 +25,7 @@ Metadata-driven mapping
 - Combines declarative mappings with domain-specific R derivations.
   Canonical DM fields and protected clinical derivation inputs remain
   subject to generator-specific logic.
-Unified multi-domain pipeline
+## Unified multi-domain pipeline
 - Introduces run_sdtm_pipeline() as a unified interface for DM, AE, VS,
   and LB generation, structural validation, and optional quality assessment.
 - Requires DM and supports any combination of the three optional domains.
@@ -35,7 +35,7 @@ Unified multi-domain pipeline
   per-domain execution summaries, and overall pipeline status reporting.
 - Introduces validate_sdtm() for consolidated structural and
   cross-domain validation, including study and subject reference checks.
-Clinical data quality
+## Clinical data quality
 - Introduces check_data_quality() with 97 rule instances in its default
   configuration across seven quality dimensions: completeness, uniqueness,
   referential integrity, consistency, validity, temporal integrity,
@@ -46,7 +46,7 @@ Clinical data quality
   rule eligibility explicitly.
 - Supports configurable illustrative vital signs plausibility bounds.
 - Separates structural failures, quality errors, and review warnings.
-Automated reporting and result export
+## Automated reporting and result export
 - Introduces export_sdtm_results() for exporting available domain
   datasets, validation reports, quality findings, and execution summaries.
 - Supports configurable CSV output and an optional JSON reproducibility
@@ -56,7 +56,7 @@ Automated reporting and result export
 - Rejects existing run directories instead of overwriting them.
 - Requires explicit allow_failed = TRUE for non-success pipeline
   statuses, including SUCCESS_WITH_WARNINGS.
-Documentation, reproducibility, and testing
+## Documentation, reproducibility, and testing
 - Provides a package README, four domain mapping specifications, and
   technical documentation covering the mapping engine, multi-domain
   pipeline, clinical data quality, and automated reporting.
@@ -66,7 +66,7 @@ Documentation, reproducibility, and testing
 - Uses testthat for unit, regression, negative-case, and integration
   testing, with GitHub Actions configured for package checks.
 - Manages the project development environment through renv.
-Scope and limitations
+## Scope and limitations
 - This release is an independent educational and professional portfolio
   implementation using synthetic clinical trial data.
 - The package demonstrates selected SDTM conventions and project-specific
