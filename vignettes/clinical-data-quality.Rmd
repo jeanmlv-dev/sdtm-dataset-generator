@@ -1,0 +1,293 @@
+---
+title: "Clinical Data Quality with sdtmgenerator"
+author: "Jean Mendes"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Clinical Data Quality with sdtmgenerator}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(sdtmgenerator)
+```
+
+## 1. Overview
+
+The clinical data quality engine complements structural validation of synthetic SDTM-like datasets. It evaluates completeness, uniqueness, referential integrity, consistency, validity, temporal integrity and clinical plausibility. DM is mandatory; AE, VS and LB are optional. Assessments do not modify the input datasets.
+
+## 2. Structural validation versus clinical data quality
+
+`validate_sdtm()` coordinates structural and domain-specific checks, including primary keys and subject references. `check_data_quality()` provides a rule-level assessment with severity, eligibility and affected row positions. These layers overlap in some checks but serve complementary purposes. The unified pipeline runs quality checks only after successful structural validation.
+
+## 3. Prepare synthetic clinical data
+
+The following independent example uses the same synthetic inputs as the quality-engine regression fixture. No external files or patient data are required.
+
+```{r synthetic-data}
+raw_dm <- data.frame(
+  subject_id = c("001", "002", "003"),
+  site_id = c("101", "101", "101"),
+  age = c(35, 48, 62),
+  sex = c("M", "F", "M"),
+  arm = c("Placebo", "Active", "Active"),
+  rfstdtc = c(
+    "2026-01-01",
+    "2026-01-01",
+    "2026-01-01"
+  ),
+  stringsAsFactors = FALSE
+)
+
+raw_ae <- data.frame(
+  subject_id = c("001", "001", "002", "003"),
+  site_id = rep("101", 4),
+  event_id = c("AE001", "AE002", "AE003", "AE004"),
+  event_term = c(
+    "Headache",
+    "Nausea",
+    "Fatigue",
+    "Dizziness"
+  ),
+  severity = c(
+    "Mild",
+    "Moderate",
+    "Mild",
+    "Mild"
+  ),
+  serious = rep("No", 4),
+  relationship = c(
+    "Related",
+    "Not Related",
+    "Related",
+    "Not Related"
+  ),
+  outcome = c(
+    "Recovered",
+    "Recovered",
+    "Recovering",
+    "Not Recovered"
+  ),
+  start_date = c(
+    "2026-01-03",
+    "2026-01-10",
+    "2026-01-05",
+    "2026-01-07"
+  ),
+  end_date = c(
+    "2026-01-05",
+    "2026-01-12",
+    NA_character_,
+    NA_character_
+  ),
+  stringsAsFactors = FALSE
+)
+
+raw_vs <- data.frame(
+  subject_id = rep(c("001", "002", "003"), each = 4),
+  site_id = rep("101", 12),
+  visit = rep("BASELINE", 12),
+  visitnum = rep(1, 12),
+  test_code = rep(
+    c("SYSBP", "DIABP", "HR", "TEMP"),
+    3
+  ),
+  result = c(
+    120, 80, 72, 36.8,
+    118, 76, 68, 98.6,
+    130, 85, 80, 37.0
+  ),
+  unit = c(
+    "mmHg", "mmHg", "beats/min", "C",
+    "mmHg", "mmHg", "beats/min", "F",
+    "mmHg", "mmHg", "beats/min", "C"
+  ),
+  assessment_date = rep("2026-01-01", 12),
+  stringsAsFactors = FALSE
+)
+
+raw_lb <- data.frame(
+  subject_id = rep(c("001", "002", "003"), each = 3),
+  site_id = rep("101", 9),
+  lab_id = sprintf("LB%04d", seq_len(9)),
+  lab_test = rep(c("HGB", "WBC", "CRP"), 3),
+  result = c(
+    13.6, 6.3, 0.9,
+    13.9, 6.7, 1.7,
+    14.2, 7.1, 2.5
+  ),
+  unit = rep(c("g/dL", "10^9/L", "mg/L"), 3),
+  lower_limit = rep(c(12, 4, 0), 3),
+  upper_limit = rep(c(17.5, 11, 5), 3),
+  collection_date = rep("2026-01-01", 9),
+  visit = rep("Baseline", 9),
+  visitnum = rep(1, 9),
+  stringsAsFactors = FALSE
+)
+```
+
+```{r generate-domains}
+result <- run_sdtm_pipeline(
+  raw_dm = raw_dm, raw_ae = raw_ae,
+  raw_vs = raw_vs, raw_lb = raw_lb,
+  study_id = "QUALITY001", strict = TRUE
+)
+dm <- result$datasets$DM
+ae <- result$datasets$AE
+vs <- result$datasets$VS
+lb <- result$datasets$LB
+result$status
+result$domain_summary
+```
+
+## 4. Structural validation
+
+```{r structural-validation}
+validation <- validate_sdtm(dm, ae, vs, lb, strict = FALSE)
+table(validation$status)
+stopifnot(!any(validation$status == "FAIL"))
+```
+
+## 5. Clinical data quality assessment
+
+```{r quality-assessment}
+report <- check_data_quality(dm, ae, vs, lb)
+table(report$domain, report$status)
+table(report$category)
+stopifnot(nrow(report) == 97L)
+stopifnot(!any(report$status %in% c("FAIL", "WARN")))
+```
+
+The default configuration defines 97 rule instances, including 54 completeness rules. Each row represents a rule, not a subject. ERROR and WARNING describe software rule severity, not clinical severity.
+
+| Status | Meaning |
+|---|---|
+| PASS | Eligible records evaluated without violations |
+| FAIL | ERROR-level violation detected |
+| WARN | WARNING-level violation detected |
+| SKIP | Missing prerequisites or no eligible records |
+
+## 6. Domain-specific checks
+
+```{r domain-rules}
+selected <- c("DM_VALID_001", "AE_TEMP_001", "VS_CONS_002", "LB_CONS_002")
+subset(report, rule_id %in% selected)
+```
+
+DM checks age and supported sex values. AE checks event chronology and selected terminology. VS checks standardized numeric values and units. LB checks numeric results, reference limits and consistency of the reference range indicator. An abnormal laboratory result is not necessarily a quality defect: its indicator must agree with the result and reference limits.
+
+## 7. Cross-domain integrity and study days
+
+```{r cross-domain}
+subset(report, category %in% c("Referential Integrity", "Temporal Integrity"),
+       select = c(rule_id, domain, records_evaluated, status))
+```
+
+Dependent domains reference DM using STUDYID and USUBJID together. Study days use the difference between the event date and RFSTDTC, adding one for nonnegative differences. There is no study day zero. Complete calendar dates in YYYY-MM-DD format are supported.
+
+## 8. Introduce controlled quality issues
+
+Modify copies of generated datasets, rather than raw inputs, to isolate the quality engine from generation and structural validation errors.
+
+```{r controlled-issues}
+bad_dm <- dm
+bad_ae <- ae
+bad_vs <- vs
+bad_lb <- lb
+bad_dm$AGE[1] <- 130
+bad_ae$USUBJID[1] <- "UNKNOWN-SUBJECT"
+bad_ae$AEENDTC[2] <- "2026-01-02"
+idx <- which(bad_vs$VSTESTCD == "SYSBP")[1]
+bad_vs$VSSTRESN[idx] <- 500
+bad_lb$LBSTNRLO[1] <- 100
+
+findings <- check_data_quality(bad_dm, bad_ae, bad_vs, bad_lb)
+issues <- subset(findings, status %in% c("FAIL", "WARN"))
+issues[, c("rule_id", "severity", "records_evaluated",
+           "records_affected", "affected_pct", "status")]
+stopifnot(all(c("DM_CLIN_001", "AE_REF_001", "AE_TEMP_001",
+                "VS_CLIN_SYSBP", "LB_VALID_003") %in% issues$rule_id))
+```
+
+One modification may trigger multiple rules. Do not sum affected counts to estimate unique subjects.
+
+## 9. Investigate affected records
+
+```{r affected-records}
+finding <- subset(issues, rule_id == "VS_CLIN_SYSBP")
+indices <- as.integer(strsplit(finding$affected_rows[1], ",", fixed = TRUE)[[1]])
+bad_vs[indices, c("USUBJID", "VSTESTCD", "VSSTRESN", "VSSTRESU"), drop = FALSE]
+```
+
+Affected rows are one-based positions in the supplied domain, not source-file row numbers. Preserve the input order. The percentage uses eligible records as its denominator and is missing when no records were evaluated.
+
+## 10. Strict and non-strict execution
+
+Non-strict mode returns findings. Strict mode raises an error after report assembly if any ERROR rule fails; warnings alone do not stop execution. Invalid arguments can raise errors in either mode.
+
+```{r strict-mode}
+strict_error <- tryCatch({
+  check_data_quality(bad_dm, bad_ae, bad_vs, bad_lb, strict = TRUE)
+  NULL
+}, error = function(e) conditionMessage(e))
+stopifnot(is.character(strict_error))
+strict_error
+```
+
+```{r warning-only}
+warning_report <- check_data_quality(bad_dm, ae, vs, lb, strict = TRUE)
+subset(warning_report, status == "WARN")
+```
+
+## 11. Optional domains and configurable plausibility
+
+```{r optional-domains}
+dm_only <- check_data_quality(dm)
+table(dm_only$domain, dm_only$status)
+stopifnot(all(dm_only$status[dm_only$domain != "DM"] == "SKIP"))
+```
+
+```{r custom-limits}
+custom <- check_data_quality(dm, vs = vs,
+                            plausibility_limits = list(SYSBP = c(100, 125)))
+subset(custom, rule_id == "VS_CLIN_SYSBP")
+```
+
+Custom bounds replace the default VS plausibility list rather than merging with it. Bounds are inclusive and only records with matching test codes, finite standardized results and expected units are eligible. These limits are illustrative, not clinical thresholds. SKIP is not evidence of a successful assessment.
+
+## 12. Automated reporting and export
+
+Export the original pipeline result, not the manually modified diagnostic datasets. The exporter consumes existing reports and does not rerun quality checks. A temporary directory prevents repository artifacts and repeated-build collisions.
+
+```{r export-results}
+export_root <- tempfile("sdtm-quality-")
+exported <- export_sdtm_results(
+  result, output_dir = export_root,
+  run_id = "quality_demo", verify_integrity = TRUE
+)
+exported$status
+exported$files[, c("category", "relative_path", "rows")]
+stopifnot(file.exists(file.path(exported$output_dir, "reports", "quality_report.csv")))
+stopifnot(file.exists(exported$manifest_path))
+unlink(export_root, recursive = TRUE)
+```
+
+The manifest records reproducibility metadata and checksums. MD5 checks detect accidental corruption, not malicious tampering. Existing run directories are not overwritten. Non-success statuses, including SUCCESS_WITH_WARNINGS, require explicit `allow_failed = TRUE` under the current export interface.
+
+## 13. Reproducibility and testing
+
+From the repository root, developers can run the dedicated regression tests and package checks:
+
+```{r regression-tests, eval=FALSE}
+devtools::test(filter = "^data-quality$")
+devtools::check()
+```
+
+The regression suite covers missing values, duplicate keys, subject references, temporal integrity, plausibility boundaries, strict mode, report structure and input immutability.
+
+## 14. Scope and further reading
+
+This package demonstrates engineering practices using synthetic SDTM-like data. It does not establish full CDISC compliance, regulatory submission readiness, clinical diagnosis or comprehensive controlled terminology validation. Partial dates and datetime strings are outside the supported date scope. Quality findings require interpretation; CSV exports are not submission datasets.
+
+See the package help topics `?check_data_quality`, `?validate_sdtm`, `?run_sdtm_pipeline` and `?export_sdtm_results`. The repository also contains the technical documents `docs/clinical-data-quality.md` and `docs/automated-reporting.md` and the Getting Started and Metadata-Driven Mapping vignettes.

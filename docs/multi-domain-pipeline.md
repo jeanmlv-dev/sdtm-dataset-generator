@@ -151,6 +151,24 @@ See [Metadata-Driven Mapping Engine](metadata-mapping-engine.md) for additional 
 
 The report must be a non-empty data frame containing a non-missing `status` column with values restricted to `PASS`, `FAIL`, and `SKIP`.
 
+`validate_sdtm(dm, ae = NULL, vs = NULL, lb = NULL, strict = TRUE)` is also a public standalone function. It returns a tibble with six columns: `check_id`, `domain`, `category`, `check`, `status` and `message`. The check ID is reused across domains, so identify a finding by domain and check ID together.
+
+| Check ID | Check |
+| --- | --- |
+| SDTM001 | Domain availability |
+| SDTM002 | Dataset structure |
+| SDTM003 | Required identifier columns |
+| SDTM004 | Required identifier values |
+| SDTM005 | Domain-specific validation |
+| SDTM006 | Domain identifier consistency |
+| SDTM007 | Study identifier consistency |
+| SDTM008 | Primary key uniqueness |
+| SDTM009 | Cross-domain referential integrity |
+
+Cross-domain references are checked using the combined STUDYID and USUBJID. If DM fails its domain validator, the dependent-domain validators are skipped because their reference is not validated; other checks may still execute.
+
+For four structurally valid, mutually consistent domains that pass their validators, the report has 36 rows: 35 PASS and one SKIP (DM is the reference domain and does not require an external subject reference). An absent optional domain contributes one SDTM001 SKIP row, rather than nine rows. Invalid structure can short-circuit later checks. A skipped check is not evidence that its condition was satisfied.
+
 ### Clinical data quality
 
 `check_data_quality()` is called with `strict = FALSE` only when quality checks are enabled and structural validation contains no FAIL findings.
@@ -167,7 +185,7 @@ The pipeline counts all FAIL findings as quality errors, regardless of severity.
 | `SKIPPED` | Assessment enabled but not executed due to structural failures. |
 | `DISABLED` | Assessment explicitly disabled. |
 
-A PASSED assessment can include skipped rules. It does not imply that every rule was applicable.
+A PASSED assessment can include skipped rules. It does not imply that every rule was applicable. The default quality catalog contains 97 rule instances, including SKIP findings for omitted domains. See [Clinical Data Quality Engine](clinical-data-quality.md) for eligibility, severity and rule-level report details.
 
 ## 11. Strict and Non-Strict Execution
 
@@ -208,6 +226,8 @@ The function returns a named list with eight components when execution reaches n
 - `SUCCESS`: no detected FAIL or WARN findings in the assessments performed.
 
 SUCCESS does not imply that clinical quality assessment was enabled or that all checks were applicable. Inspect `quality_status` and skipped-check counts before interpreting the result.
+
+**Export policy:** the current exporter treats `SUCCESS_WITH_WARNINGS` as a non-success status and requires `allow_failed = TRUE` to export such a result. Review warning findings before explicitly allowing an export. See [Automated Reporting and Result Export](automated-reporting.md).
 
 ### Domain summary schema
 
@@ -281,11 +301,25 @@ The following examples are intended to run from the repository root with the pac
 ```r
 devtools::load_all()
 
-raw_dm <- utils::read.csv("inst/extdata/raw_dm.csv", stringsAsFactors = FALSE)
-raw_ae <- utils::read.csv("inst/extdata/raw_ae.csv", stringsAsFactors = FALSE)
-raw_vs <- utils::read.csv("inst/extdata/raw_vs.csv", stringsAsFactors = FALSE)
-raw_lb <- utils::read.csv("inst/extdata/raw_lb.csv", stringsAsFactors = FALSE)
+read_clinical_csv <- function(path) {
+  readr::read_csv(
+    path,
+    col_types = readr::cols(
+      subject_id = readr::col_character(),
+      site_id = readr::col_character(),
+      .default = readr::col_guess()
+    ),
+    show_col_types = FALSE
+  )
+}
+
+raw_dm <- read_clinical_csv("inst/extdata/raw_dm.csv")
+raw_ae <- read_clinical_csv("inst/extdata/raw_ae.csv")
+raw_vs <- read_clinical_csv("inst/extdata/raw_vs.csv")
+raw_lb <- read_clinical_csv("inst/extdata/raw_lb.csv")
 ```
+
+The explicit character parsers preserve leading zeros in subject and site identifiers (for example, `001`). Converting an already-parsed numeric identifier to character cannot restore lost zeros. When using an installed package rather than the repository, locate the same fixtures and mappings with `system.file("extdata", package = "sdtmgenerator", mustWork = TRUE)` and `system.file("mappings", package = "sdtmgenerator", mustWork = TRUE)`.
 
 ### Full metadata-driven workflow
 
@@ -356,9 +390,10 @@ The pipeline returns in-memory objects. Persistent export is a separate operatio
 
 ## 15. Automated Testing
 
-The pipeline-specific test suite is located in `tests/testthat/test-sdtm-pipeline.R`. Run it independently with:
+The pipeline-specific test suite is located in `tests/testthat/test-sdtm-pipeline.R`. The standalone structural validator is covered by `tests/testthat/test-validate-sdtm.R`. Run focused tests with:
 
 ```r
+devtools::test(filter = "^validate-sdtm$")
 devtools::test(filter = "^sdtm-pipeline$")
 ```
 
@@ -394,3 +429,5 @@ Key integration behaviors to verify include full and partial domain execution, l
 | `R/check_data_quality.R` | Clinical data quality assessment. |
 | `R/export_sdtm_results.R` | Separate result export workflow. |
 | `tests/testthat/test-sdtm-pipeline.R` | Pipeline integration tests. |
+
+Related documentation: [Metadata-Driven Mapping Engine](metadata-mapping-engine.md), [Clinical Data Quality Engine](clinical-data-quality.md), [Automated Reporting and Result Export](automated-reporting.md), and the [Getting Started vignette](../vignettes/getting-started.Rmd).

@@ -50,7 +50,7 @@ following engineering objectives:
 - Enable deterministic and reproducible dataset generation.
 - Facilitate automated regression testing.
 - Improve maintainability and extensibility.
-- Provide a foundation for future multi-domain clinical pipelines.
+- Provide reusable transformations for the implemented multi-domain pipeline.
 
 ---
 
@@ -191,8 +191,10 @@ The metadata schema contains six columns.
 
 ### 5.1. Example Metadata Specification
 
-The following example illustrates a subset of the DM mapping
-specification.
+The following is an illustrative standalone mapping specification.
+It demonstrates the generic transformation vocabulary; it is not a
+verbatim copy of the packaged DM mapping and does not contain every
+required DM target.
 
 ```csv
 domain,source_variable,target_variable,transformation,parameter,required
@@ -211,7 +213,9 @@ The order of the metadata rows defines the order in which
 mapping rules are processed by the generic engine.
 
 Domain generators may subsequently arrange variables into
-their expected output structure.
+their expected output structure. The generic engine preserves input
+row order and emits targets in metadata order; domain-specific
+sorting occurs later.
 
 ### 5.2. Required Variables
 
@@ -228,6 +232,12 @@ In this example:
 - `SUBJID` must contain a valid non-missing value.
 - `AGE` may contain missing values, subject to additional
   domain-specific validation.
+
+For source-dependent transformations, the source column must exist
+even when `required = FALSE`. This flag permits missing target values
+(subject to transformation and domain-specific checks); it does not
+make the input column or mapping target optional. A required value is
+rejected if it is NA or, for a character vector, empty or whitespace-only.
 
 The metadata-level `required` flag is an implementation
 constraint and should not be interpreted as an official
@@ -254,7 +264,9 @@ ignored.
 
 ### 6.1. Direct Mapping
 
-Transfers source values directly into the target variable.
+Transfers source values directly into the target variable, preserving
+the source vector's values and type. It does not restore leading zeros
+or automatically coerce the source to a character vector.
 
 ```csv
 DM,subject_id,SUBJID,direct,NA,TRUE
@@ -270,7 +282,9 @@ Example:
 
 ### 6.2. Constant Mapping
 
-Populates a target variable using a fixed metadata parameter.
+Populates a target variable using a fixed metadata parameter, repeated
+for every input row. The parameter is literal text: `constant,study_id`
+produces the string `study_id`, not the caller's study identifier.
 
 ```csv
 DM,NA,DOMAIN,constant,DM,TRUE
@@ -288,7 +302,10 @@ Example:
 ### 6.3. Study Identifier Mapping
 
 Populates the target variable using the study identifier
-provided to the mapping engine.
+provided to the mapping engine. The `parameter` is not used to resolve
+the identifier. This transformation is used for STUDYID in the packaged
+AE, VS, and LB mappings. The packaged DM mapping uses a legacy constant
+placeholder corrected by the DM generator during final assembly.
 
 ```csv
 DM,NA,STUDYID,study_id,NA,TRUE
@@ -310,7 +327,11 @@ Result:
 
 ### 6.4. Numeric Transformation
 
-Converts source values into numeric values.
+Converts source values using `as.numeric(as.character(values))`. With
+source data supplied, `validate_mapping()` rejects nonblank, nonmissing
+values that cannot be converted to finite numbers. `apply_mapping()`
+checks failed conversions that produce NA, but does not independently
+reject every nonfinite number. Always validate before applying.
 
 ```csv
 DM,age,AGE,numeric,NA,FALSE
@@ -324,8 +345,10 @@ Example:
 | "48" | 48 |
 | "62" | 62 |
 
-Additional clinical restrictions, such as non-negative age
-values, remain the responsibility of domain-specific validation.
+The age rule above is illustrative; the packaged DM mapping uses
+`direct` for AGE and the generator enforces numeric age. Additional
+clinical restrictions, such as non-negative age, remain the
+responsibility of domain-specific validation.
 
 ### 6.5. Controlled Terminology Mapping
 
@@ -335,7 +358,8 @@ Transforms source values using a named terminology dictionary.
 DM,sex,SEX,terminology_map,sex,TRUE
 ```
 
-Example dictionary:
+Illustrative dictionary for a standalone generic mapping (not the
+DM generator's dictionary):
 
 ```r
 terminology <- list(
@@ -357,7 +381,10 @@ Example:
 | Female | F |
 | U | U |
 
-Unmapped non-missing terminology values are rejected.
+Unmapped non-missing terminology values are rejected. Matching is
+exact and case-sensitive after conversion to character; the engine
+does not trim or uppercase source values automatically. The DM
+generator normalizes its source SEX values and accepts M, F, or U.
 
 Terminology dictionaries used in this project are demonstration
 dictionaries and are not substitutes for official CDISC
@@ -387,9 +414,18 @@ Responsibilities include:
 - Reading the metadata specification.
 - Checking required metadata columns.
 - Validating transformation declarations.
-- Detecting duplicate target variables.
-- Checking transformation parameters.
-- Returning a structured mapping object.
+- Rejecting duplicate column names and duplicate domain/target pairs.
+- Trimming metadata fields and normalizing optional blanks to NA.
+- Uppercasing domain and target identifiers; transformation names
+  remain case-sensitive.
+- Converting literal TRUE/FALSE required flags to logical values.
+- Checking transformation-dependent source and parameter declarations.
+- Returning a six-column tibble in canonical metadata column order.
+
+The reader does not itself enforce a single-domain specification or
+the full domain/target identifier pattern; those checks belong to
+`validate_mapping()`. It also does not explicitly inspect
+`readr::problems()` for CSV parser diagnostics.
 
 ### 7.2. `validate_mapping()`
 
@@ -399,10 +435,21 @@ provided source dataset and terminology dictionaries.
 Example:
 
 ```r
+raw_dm <- data.frame(
+  subject_id = "001", site_id = "101", age = 35,
+  sex = "M", arm = "Placebo", rfstdtc = "2026-01-01"
+)
+
+terminology <- list(
+  sex = c(M = "M", F = "F", U = "U"),
+  arm = c(Placebo = "PBO", Active = "ACT")
+)
+
 validate_mapping(
   mapping = mapping,
   raw_data = raw_dm,
-  terminology = terminology
+  terminology = terminology,
+  study_id = "STUDY001"
 )
 ```
 
@@ -414,7 +461,17 @@ Responsibilities include:
 - Transformation compatibility.
 - Required source-value checks.
 - Transformation parameter validation.
-- Terminology dictionary availability.
+- Terminology dictionary availability and coverage when raw data is supplied.
+- A single domain and unique target identifiers, following
+  `^[A-Z][A-Z0-9_]*$`.
+- Named terminology lists with uniquely named character dictionaries
+  and nonmissing keys and values.
+
+With `raw_data = NULL`, source availability, numeric conversion,
+terminology coverage and required source completeness checks are not
+executed. A supplied `study_id` is checked; NULL is allowed at this
+validation stage. Domain-specific target coverage and official SDTM
+conformance are not established by this generic validator.
 
 The function returns `TRUE` when validation succeeds.
 
@@ -447,6 +504,15 @@ Responsibilities include:
 - Returning mapped variables.
 
 The mapping engine does not modify the original source dataset.
+`apply_mapping()` returns a base data.frame and requires a non-empty
+study identifier even if the specification contains no `study_id` rule.
+It performs defensive checks but does not call `validate_mapping()`
+automatically; the recommended sequence is read, validate, then apply.
+
+The standalone example using the packaged DM mapping produces the
+intermediate STUDYID placeholder and a direct USUBJID value. For a
+canonical DM dataset, call `generate_dm()`, which reconstructs these
+fields. The generic output is not a validated clinical domain.
 
 ---
 
@@ -457,18 +523,34 @@ four supported domain generators.
 
 Each generator accepts an optional `mapping_path` argument.
 
-| Domain | Generator | Mapping Specification |
-|--------|-----------|-----------------------|
-| DM | `generate_dm()` | `dm_mapping.csv` |
-| AE | `generate_ae()` | `ae_mapping.csv` |
-| VS | `generate_vs()` | `vs_mapping.csv` |
-| LB | `generate_lb()` | `lb_mapping.csv` |
+| Domain | Generator | Mapping specification | CSV rules | Final variables |
+|--------|-----------|-----------------------|----------:|----------------:|
+| DM | `generate_dm()` | `dm_mapping.csv` | 11 | 11 |
+| AE | `generate_ae()` | `ae_mapping.csv` | 10 | 14 |
+| VS | `generate_vs()` | `vs_mapping.csv` | 9 | 15 |
+| LB | `generate_lb()` | `lb_mapping.csv` | 13 | 22 |
+| **Total** | | | **43** | **62** |
+
+These counts describe the packaged demonstration specifications, not
+an official CDISC variable inventory. DM includes rules for every
+canonical column, whereas AE, VS and LB add programmatic derivations.
 
 ### 8.1. Demographics (DM)
 
-Metadata-driven operations include selected demographic
-variable mappings, constants, numeric transformations,
-and controlled terminology.
+The DM metadata path reads the mapping, retains DM rules, requires
+all 11 canonical targets, normalizes validated source fields, and
+invokes both generic validation and transformation. The packaged rules
+use direct, constant and terminology_map transformations.
+
+**Current implementation boundary:** after applying the mapping, the
+DM generator explicitly rebuilds all 11 canonical columns from the
+validated source and study context, then calls `validate_dm()`. This
+includes replacing the literal STUDYID placeholder, deriving USUBJID
+from study/site/subject identifiers, and enforcing the canonical age,
+unit, sex and arm values. Metadata is validated and executed, but is
+not the final authority over DM output values. Custom DM rules therefore
+need not change canonical outputs; this is a deliberate compatibility
+boundary of the current implementation, not a fully declarative DM engine.
 
 Domain-specific responsibilities include:
 
@@ -482,7 +564,11 @@ Domain-specific responsibilities include:
 ### 8.2. Adverse Events (AE)
 
 Metadata-driven operations include selected adverse event
-variables and controlled terminology transformations.
+variables and controlled terminology transformations. The ten mapped
+targets are STUDYID, DOMAIN, AETERM, AEDECOD, AESEV, AESER, AEREL, AEOUT,
+AESTDTC and AEENDTC. Mapped identifiers, terminology values and dates
+are checked before final assembly. USUBJID, AESEQ, AESTDY and AEENDY
+are programmatically derived; study-day derivations use the mapped dates.
 
 Domain-specific responsibilities include:
 
@@ -498,7 +584,13 @@ Domain-specific responsibilities include:
 
 Metadata-driven operations include selected vital signs
 variables, test terminology, visit information, and
-original measurement attributes.
+original measurement attributes. The nine mapped targets are STUDYID,
+DOMAIN, VSTESTCD, VSTEST, VISIT, VISITNUM, VSORRES, VSORRESU and VSDTC.
+USUBJID, VSSEQ, VSSTRESC, VSSTRESN, VSSTRESU and VSSTDY are derived in R.
+Mapped study/domain identifiers, test code, original result, original
+unit, date and visit number must agree with the validated derivation
+inputs; the metadata cannot freely override these fields. Final domain
+validation remains necessary.
 
 Domain-specific responsibilities include:
 
@@ -515,7 +607,15 @@ Domain-specific responsibilities include:
 
 Metadata-driven operations include selected laboratory
 variables, test terminology, visit information, and
-original measurement attributes.
+original measurement attributes. The thirteen mapped targets are
+STUDYID, DOMAIN, LBTESTCD, LBTEST, LBCAT, LBSPEC, VISIT, VISITNUM,
+LBORRES, LBORRESU, LBORNRLO, LBORNRHI and LBDTC. USUBJID, LBSEQ,
+LBSTRESC, LBSTRESN, LBSTRESU, LBSTNRLO, LBSTNRHI, LBNRIND and LBDY
+are derived in R. Mapped results, reference limits and dates drive the
+corresponding standardized results, indicators and study days.
+Mapped test names, categories, specimens and units must agree with
+the implemented dictionary. No unit conversion is applied for the
+supported synthetic laboratory units.
 
 Domain-specific responsibilities include:
 
@@ -584,9 +684,11 @@ Expected result:
 
 Equivalence is evaluated through automated regression tests.
 
-Custom metadata specifications may intentionally modify
-supported mapping behavior, provided that the resulting
-dataset satisfies applicable validation requirements.
+Custom metadata specifications may intentionally modify supported
+mapping behavior only where the generator preserves mapped outputs
+and the result satisfies applicable validation requirements. The DM
+canonical reconstruction and protected VS derivation inputs limit
+which metadata changes can affect final values.
 
 Invalid mapping specifications must not silently trigger
 a fallback to legacy processing.
@@ -793,9 +895,11 @@ fundamental clinical data quality principles.
 | Traceability | Explicit source-to-target metadata rules |
 | Maintainability | Separation of metadata and clinical logic |
 
-These principles provide a foundation for more comprehensive
-clinical data quality assessment in future pipeline
-implementations.
+These principles are complemented by the implemented
+`validate_sdtm()` structural validation layer and
+`check_data_quality()` clinical quality engine, coordinated by
+`run_sdtm_pipeline()`. Quality findings are returned as separate
+reports and are not produced by the generic mapping engine itself.
 
 ---
 
@@ -853,8 +957,10 @@ expect_identical(
 Output equivalence alone is not sufficient to demonstrate
 that the metadata-driven workflow is being executed.
 
-Tests must also verify that supported changes to metadata
-rules affect the intended output variables.
+Tests must also verify that supported changes to metadata rules affect
+intended output variables where the generator preserves mapped values.
+For canonical or protected variables, tests should instead verify the
+documented reconstruction or rejection behavior.
 
 This helps detect implementations that accept a mapping
 path but silently continue using legacy processing.
@@ -1069,16 +1175,15 @@ engineering, and automated clinical data validation concepts.
 
 Potential future enhancements include:
 
-- Unified multi-domain SDTM pipeline.
-- Centralized clinical data quality reporting.
-- Cross-domain consistency checks.
+- Expanded metadata control over canonical DM output, with explicit
+  safeguards for study and subject identity.
 - Centralized terminology management.
 - External terminology specification files.
 - Extended transformation capabilities.
 - Metadata version management.
 - Mapping execution logs.
 - Variable-level transformation lineage.
-- Structured validation reports.
+- Extended rule coverage and structured validation report content.
 - Additional SDTM domains.
 - Support for more complex clinical derivations.
 - Define-XML generation.
@@ -1100,8 +1205,8 @@ opportunities and are not part of the current implementation.
 | 5 | Laboratory Test Results Domain | Completed |
 | 6 | Testing and Validation Infrastructure | Completed |
 | 7 | Metadata-Driven Mapping Engine | Completed |
-| 8 | Multi-Domain Pipeline and Clinical Data Quality | Planned |
-| 9 | Professional Documentation and Release v1.0.0 | Planned |
+| 8 | Multi-Domain Pipeline and Clinical Data Quality | Completed |
+| 9 | Professional Documentation and Release v1.0.0 | In progress |
 
 ---
 
@@ -1113,6 +1218,10 @@ Additional domain-specific mapping documentation:
 - [Adverse Events Mapping](ae-mapping.md)
 - [Vital Signs Mapping](vs-mapping.md)
 - [Laboratory Test Results Mapping](lb-mapping.md)
+- [Multi-Domain SDTM Pipeline](multi-domain-pipeline.md)
+- [Clinical Data Quality Engine](clinical-data-quality.md)
+- [Automated Reporting and Result Export](automated-reporting.md)
+- [Metadata-Driven Mapping vignette](../vignettes/metadata-driven-mapping.Rmd)
 
 ---
 
@@ -1158,6 +1267,7 @@ and automated validation, the implementation demonstrates
 a structured approach to clinical statistical programming
 and clinical data engineering.
 
-The architecture provides a foundation for the next
-development stage: a unified multi-domain clinical data
-pipeline with centralized clinical data quality reporting.
+The mapping architecture is integrated into the unified multi-domain
+pipeline, which coordinates structural validation and centralized
+clinical data quality reporting. These components form the release
+baseline for the synthetic demonstration project.

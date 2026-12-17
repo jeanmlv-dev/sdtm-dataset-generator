@@ -90,7 +90,20 @@ ERROR indicates a violation that can block strict execution. WARNING indicates a
 
 ## 6. Quality Rule Catalog
 
-The default configuration defines 97 rule instances: 54 completeness rules and 43 other rules. The number changes with the number of configured VS plausibility tests. Counts refer to rule instances, not test assertions or affected subjects.
+The default configuration defines 97 rule instances: 54 completeness rules and 43 other rules. The number changes with the number of configured VS plausibility tests (91 fixed rules plus one per configured VS test). Counts refer to rule instances, not test assertions, evaluated records or affected subjects.
+
+| Dimension | Default rule instances |
+|---|---:|
+| Completeness | 54 |
+| Uniqueness | 4 |
+| Referential Integrity | 3 |
+| Consistency | 7 |
+| Validity | 11 |
+| Temporal Integrity | 10 |
+| Clinical Plausibility | 8 |
+| **Total** | **97** |
+
+The rule catalog remains present for optional domains supplied as NULL. Their rule instances are marked SKIP rather than removed. A report can consequently contain 97 rows even for DM-only execution with default limits.
 
 ### 6.1. Completeness
 
@@ -233,7 +246,7 @@ Supplying a custom list replaces the default list rather than merging with it. T
 
 ## 8. Optional Domains and Eligibility
 
-DM is mandatory; AE, VS and LB may be NULL. Rules for absent domains are retained with SKIP, zero evaluated and affected records, and `Optional domain not supplied.` in details.
+DM is mandatory; AE, VS and LB may be NULL. Rules for absent domains are retained with SKIP, zero evaluated and affected records, NA affected_pct, empty affected_rows, and `Optional domain not supplied.` in details.
 
 For ordinary rules, missing prerequisite columns cause SKIP with the missing column names. Completeness rules instead flag all existing rows when a required column is absent. Rules with no eligible records also return SKIP, potentially with empty details.
 
@@ -324,7 +337,7 @@ The sequence rule should return FAIL for the modified record. The original datas
 
 `run_sdtm_pipeline()` coordinates generation, structural validation and optional clinical quality assessment. Structural validation precedes clinical quality checks; the pipeline skips the quality stage when structural validation fails. The standalone quality engine can also be called independently for diagnostic review.
 
-See [Multi-Domain SDTM Pipeline](multi-domain-pipeline.md) for orchestration and execution behavior. The quality engine operates on generated datasets and does not depend on whether legacy or metadata-driven generation was used.
+See [Multi-Domain SDTM Pipeline](multi-domain-pipeline.md) for orchestration and execution behavior. The quality engine operates on generated datasets and does not depend on whether legacy or metadata-driven generation was used. The pipeline calls it in non-strict mode and applies its own strict-mode policy. With no structural or quality FAIL findings, a quality WARN leads to pipeline status `SUCCESS_WITH_WARNINGS`. Exporting that status requires explicit `allow_failed = TRUE` under the current exporter policy; reviews of findings and export decisions remain separate.
 
 ## 13. Automated Testing
 
@@ -364,3 +377,6 @@ These commands support local regression verification. The examples in this docum
 | `tests/testthat/test-sdtm-pipeline.R` | Pipeline integration tests |
 | `docs/metadata-mapping-engine.md` | Metadata-driven mapping documentation |
 | `docs/multi-domain-pipeline.md` | Pipeline documentation |
+
+
+Related documentation: [Multi-Domain SDTM Pipeline](multi-domain-pipeline.md), [Automated Reporting and Result Export](automated-reporting.md), and the [Clinical Data Quality vignette](../vignettes/clinical-data-quality.Rmd).

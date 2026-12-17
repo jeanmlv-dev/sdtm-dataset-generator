@@ -1,29 +1,41 @@
 Package: sdtmgenerator
-Title: Generate and Validate CDISC SDTM Clinical Trial Datasets
-Version: 0.1.0
+Title: Metadata-Driven Clinical Trial Data Standardization and Validation
+Version: 1.0.0
 Authors@R:
     person("Jean", "Mendes", role = c("aut", "cre"),
            email = "jeanmlvieira@hotmail.com")
-Description: Provides a modular framework for transforming synthetic
-    clinical trial source data into datasets aligned with the Clinical
-    Data Interchange Standards Consortium (CDISC) Study Data Tabulation
-    Model (SDTM). Supports domain-specific transformations, variable
-    mapping, data validation, and reproducible clinical data workflows.
+Description: Provides a modular and extensible framework for transforming
+    synthetic clinical trial source data into standardized datasets aligned
+    with selected conventions of the Clinical Data Interchange Standards
+    Consortium (CDISC) Study Data Tabulation Model (SDTM). Supports
+    metadata-driven variable mapping, domain-specific transformations,
+    multi-domain pipeline orchestration, cross-domain structural validation,
+    clinical data quality assessment, automated reporting, and reproducible
+    dataset export. The framework is designed for educational and
+    professional demonstrations of clinical statistical programming,
+    clinical data engineering, and reproducible software development.
 License: MIT + file LICENSE
-Encoding: UTF-8
-Roxygen: list(markdown = TRUE)
+URL: https://github.com/jeanmlv-dev/sdtm-dataset-generator
+BugReports: https://github.com/jeanmlv-dev/sdtm-dataset-generator/issues
+Depends:
+    R (>= 4.5.0)
 Imports:
     jsonlite,
     readr,
     tibble,
     tools
 Suggests:
+    covr,
     devtools,
+    knitr,
+    pkgdown,
+    rmarkdown,
     roxygen2,
     testthat (>= 3.0.0),
     usethis,
-    knitr,
-    rmarkdown,
     withr
+VignetteBuilder: knitr
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.1

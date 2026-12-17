@@ -1,4 +1,3 @@
-
 # AE Domain Mapping Specification
 
 ## 1. Overview
@@ -156,7 +155,7 @@ If event date < RFSTDTC:
 
 There is no Study Day 0.
 
-If the event date or reference date is missing,
+If the optional end date or reference date is missing,
 the derived study day is missing.
 
 ## 9. Validation Rules
@@ -176,6 +175,23 @@ the derived study day is missing.
 - Study day values must not equal zero.
 - Raw and output event counts must match.
 
+## Generator interface and metadata behavior
+
+`generate_ae(raw_data, dm, mapping_path = NULL)` returns a tibble. DM is validated and must contain exactly one study. Source identifiers are converted to character; event identifiers must be unique within each site/subject pair. Start dates are required; blank end dates are treated as missing by the shared date parser. Legacy terminology mapping trims source text before dictionary lookup.
+
+Metadata mode requires exactly these targets: `STUDYID`, `DOMAIN`, `AETERM`, `AEDECOD`, `AESEV`, `AESER`, `AEREL`, `AEOUT`, `AESTDTC`, `AEENDTC`. Rules must belong to AE. Dictionaries are named `term`, `severity`, `serious`, `relationship`, and `outcome`. Mapped identifiers, terminology, dates and record counts are checked. Mapped dates are used for study-day derivation. `USUBJID`, `AESEQ`, `AESTDY`, and `AEENDY` are generated programmatically. Final ordering is STUDYID, USUBJID, AESTDTC, then character event_id (radix ordering). The generator checks record count and primary-key uniqueness; full structural validation is a separate pipeline stage.
+
+
+## Integration and execution
+
+The generator supports legacy mapping (`mapping_path = NULL`) and metadata-driven mapping using the corresponding CSV under `inst/mappings/`. The mapping engine reads, validates and applies declarative rules; domain-specific derivations remain in the generator.
+
+For package-installed resources, use `system.file("mappings", "ae_mapping.csv", package = "sdtmgenerator", mustWork = TRUE)`. When reading source CSVs, explicitly preserve identifier columns as character to avoid losing leading zeros. For LB, `lab_id` must also be character; for AE, preserve `event_id` as character for deterministic ordering.
+
+The unified pipeline performs structural validation and, when enabled and eligible, clinical quality assessment. Export is a separate operation; the dataset is written to `outputs/<study_id>/<run_id>/datasets/ae.csv` when dataset export is enabled. Reports are written under `reports/` when available and enabled.
+
+See [Metadata-Driven Mapping Engine](metadata-mapping-engine.md), [Multi-Domain Pipeline](multi-domain-pipeline.md), [Clinical Data Quality](clinical-data-quality.md), and [Automated Reporting](automated-reporting.md).
+
 ## 10. Scope and Limitations
 
 - Synthetic clinical trial data only.
@@ -184,7 +200,7 @@ the derived study day is missing.
 - A single study per pipeline execution.
 - No official MedDRA coding.
 - No regulatory submission validation.
-- CSV export for the initial implementation.
+- CSV export through the separate reporting workflow.
 
 ## 11. References
 

@@ -79,7 +79,7 @@ The pipeline result must be a list, not a data frame, with unique field names an
 | `domain_summary` | Domain-level summary |
 | `execution_summary` | Pipeline execution summary |
 
-The report fields must exist even when their values are `NULL`. Accepted success statuses are `SUCCESS`, `PASS`, `PASSED`, `COMPLETED`, and `OK`, after trimming whitespace and converting to uppercase. Other non-empty statuses require `allow_failed = TRUE`. This option does not bypass other input validation.
+The report fields must exist even when their values are `NULL`. Accepted success statuses are `SUCCESS`, `PASS`, `PASSED`, `COMPLETED`, and `OK`, after trimming whitespace and converting to uppercase. Other non-empty statuses require `allow_failed = TRUE`. This includes both `FAILED` and `SUCCESS_WITH_WARNINGS`, even when the latter is returned by a valid pipeline run without FAIL findings. Review the validation and quality reports before explicitly allowing these exports. This option does not bypass other input validation or convert the original pipeline status to SUCCESS.
 
 Study and run identifiers must match `^[A-Za-z0-9_-]+$`. Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) are rejected case-insensitively.
 
@@ -243,7 +243,7 @@ A successful export returns a named list:
 
 The export summary contains `study_id`, `run_id`, `status`, `pipeline_status`, `mapping_mode`, `generated_domains`, `exported_datasets`, `exported_reports`, `exported_metadata_files`, `exported_files`, `total_records`, `unique_subjects`, `total_size_bytes`, `integrity_verified`, `started_at`, `finished_at`, and `duration_seconds`.
 
-Export success is distinct from pipeline success: an explicitly permitted failed pipeline may still be exported successfully. `integrity_verified` reflects whether the optional verification was enabled and completed on a successful return.
+Export success is distinct from pipeline success: an explicitly permitted non-success pipeline result may still be exported successfully. The original pipeline status remains recorded in the export summary and manifest (when enabled). `integrity_verified` reflects whether the optional verification was enabled and completed on a successful return.
 
 ## 14. Usage Examples
 
@@ -296,7 +296,26 @@ diagnostic_export <- export_sdtm_results(
 )
 ```
 
-### 14.5. Independently inspect exported checksums
+### 14.5. Export a reviewed warning-only result
+
+```r
+# warning_result is an existing pipeline result with SUCCESS_WITH_WARNINGS.
+stopifnot(identical(warning_result$status, "SUCCESS_WITH_WARNINGS"))
+subset(warning_result$quality_report, status == "WARN")
+
+# Run only after the findings have been reviewed.
+warning_export <- export_sdtm_results(
+  result = warning_result,
+  run_id = "demo_reviewed_warnings_001",
+  allow_failed = TRUE
+)
+warning_export$export_summary
+```
+
+The option deliberately permits export without reclassifying the findings.
+It is not a data quality waiver or a substitute for validation.
+
+### 14.6. Independently inspect exported checksums
 
 ```r
 observed <- unname(tools::md5sum(exported$files$path))
